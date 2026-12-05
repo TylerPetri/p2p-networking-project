@@ -21,7 +21,7 @@ Baseline: `4faeea98a3b964c7207e25524f88e9f59f6d79af`. The engine remains a stand
 | Best-effort gossip | `Publish` signs and enqueues fan-out. An error can mean partial enqueue. Receivers can drop, and relay activity can continue. |
 | Direct message | `Send` reports local enqueue or a local failure. The receiver or an intermediate queue can still drop delivery. |
 | Acknowledged application operation | `Operations.Do` succeeds on a response correlated with operation ID, attempt and the configured peer/signing pair. On `ErrOperationUncertain` at least one attempt was queued and effects may have occurred. Handler errors, receiver overload and response loss can all lead to uncertainty. |
-| Bulk or streaming transfer | Use a distinct data plane with flow control, resumable chunk integrity, authorization and cancellation. There is currently no bulk API. Avoid filling the control queues with file or media chunks. |
+| Bulk or streaming transfer | Use a distinct data plane with flow control, resumable chunk integrity, authorization and cancellation. The opt-in Noise stream API gives consumers a separate direct TCP data plane. Avoid filling the control queues with file or media chunks. |
 
 ## Backpressure contract
 
