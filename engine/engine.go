@@ -15,6 +15,7 @@ import (
 	"path/filepath"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"time"
 
 	"github.com/TylerPetri/p2p-networking-project/internal/netx"
@@ -89,6 +90,9 @@ type applicationMessage struct {
 }
 
 type Engine struct {
+	ops          *Operations // set before Start
+	messageDrops atomic.Uint64
+	eventDrops   atomic.Uint64
 	mu           sync.Mutex
 	state        int // new=0, running=1, closed=2; no restart of a closed instance
 	node         *p2p.Node
@@ -201,6 +205,10 @@ func (e *Engine) Start(ctx context.Context) error {
 	e.startLAN()
 	e.wg.Add(1)
 	go e.pump()
+	if e.ops != nil {
+		e.wg.Add(1)
+		go func() { defer e.wg.Done(); e.ops.run() }()
+	}
 	e.stopContext = context.AfterFunc(ctx, func() { _ = e.Close() })
 	e.mu.Unlock()
 	return nil
@@ -220,12 +228,20 @@ func (e *Engine) Close() error {
 	}
 	e.state = 2
 	stop := e.stopContext
+	if e.ops != nil {
+		e.ops.cancel()
+	}
 	e.mu.Unlock()
 	if stop != nil {
 		stop()
 	}
 	err := e.node.Stop()
 	e.wg.Wait()
+	if e.ops != nil {
+		close(e.ops.requests)
+		for range e.ops.requests {
+		}
+	}
 	e.mu.Lock()
 	e.closeErr = err
 	close(e.messages)
@@ -331,6 +347,7 @@ func (e *Engine) pump() {
 			select {
 			case e.events <- Event{Type: string(ev.Type), Peer: Peer{ID: ev.PeerID, Name: ev.PeerName, Address: ev.PeerAddr}}:
 			default:
+				e.eventDrops.Add(1)
 			}
 		case env := <-e.node.Incoming():
 			if env.Type != wire.MsgGossip {
@@ -345,9 +362,16 @@ func (e *Engine) pump() {
 				continue
 			}
 			msg := Message{ID: g.ID, ClaimedPeerID: env.FromID, Topic: m.Topic, SigningKey: append([]byte(nil), env.OriginPub...), Data: m.Data}
+			if e.ops != nil && m.Topic == operationsTopic {
+				if env.Recipient == e.PeerID() {
+					e.ops.receive(msg)
+				}
+				continue
+			}
 			select {
 			case e.messages <- msg:
 			default:
+				e.messageDrops.Add(1)
 			}
 		}
 	}

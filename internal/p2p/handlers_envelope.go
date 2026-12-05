@@ -69,6 +69,7 @@ func (n *Node) handleEnvelope(p *peer, env proto.Envelope) {
 		select {
 		case n.incoming <- env:
 		default:
+			n.queueStats.incomingDrops.Add(1)
 		}
 		if env.Recipient == "" {
 			n.relay(p.id, env)
@@ -96,6 +97,7 @@ func (n *Node) handleEnvelope(p *peer, env proto.Envelope) {
 		select {
 		case n.incoming <- env:
 		default:
+			n.queueStats.incomingDrops.Add(1)
 		}
 	}
 }

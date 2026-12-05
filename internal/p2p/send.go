@@ -37,10 +37,13 @@ func (n *Node) enqueue(p *peer, env proto.Envelope, policy SendPolicy) error {
 	case p.sendCh <- env:
 		return nil
 	default:
+		n.queueStats.sendOverflows.Add(1)
 		if policy == SendDisconnect {
 			// No goroutine per dropped message: a slow peer cannot amplify workers.
-			n.removePeer(p.id, p)
-			n.Logf("dropping peer %s: send buffer full", p.id)
+			if n.removePeer(p.id, p) {
+				n.queueStats.overflowDisconnects.Add(1)
+				n.Logf("dropping peer %s: send buffer full", p.id)
+			}
 		}
 		return ErrResourceLimit
 	}
