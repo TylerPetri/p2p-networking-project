@@ -53,14 +53,7 @@ func (n *Node) connectPinnedContext(ctx context.Context, addr netx.Addr, peerID,
 	dialCtx, cancel := context.WithCancel(ctx)
 	stop := context.AfterFunc(n.ctx, cancel)
 	defer func() { stop(); cancel() }()
-	d, ok := n.cfg.Network.(interface {
-		DialContext(context.Context, netx.Addr) (netx.Conn, error)
-	})
-	if !ok {
-		n.releaseConnection()
-		return errors.New("p2p: contextual dialing unsupported")
-	}
-	conn, err := d.DialContext(dialCtx, addr)
+	conn, err := n.cfg.Network.DialContext(dialCtx, addr)
 	if err != nil {
 		n.releaseConnection()
 		return err

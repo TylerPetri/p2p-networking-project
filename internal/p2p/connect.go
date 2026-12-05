@@ -35,15 +35,7 @@ func (n *Node) connectTo(addr netx.Addr, expected string) error {
 		cleanup()
 		return ErrResourceLimit
 	}
-	var conn netx.Conn
-	var err error
-	if dialer, ok := n.cfg.Network.(interface {
-		DialContext(context.Context, netx.Addr) (netx.Conn, error)
-	}); ok {
-		conn, err = dialer.DialContext(n.ctx, addr)
-	} else {
-		conn, err = n.cfg.Network.Dial(addr)
-	}
+	conn, err := n.cfg.Network.DialContext(n.ctx, addr)
 	if err != nil {
 		cleanup()
 		n.releaseConnection()

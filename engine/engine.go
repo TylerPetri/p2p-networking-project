@@ -51,24 +51,33 @@ const (
 // remote peers. Empty Identity generates an ephemeral identity. No implicit disk
 // peer store or LAN broadcaster is enabled by default.
 type Config struct {
-	NetworkID        string
-	Application      string
-	Identity         *Identity
-	Bind             string
-	Name             string
-	Bootstraps       []string
-	PeerPins         map[string]string
-	DiscoveryCIDRs   []string
-	Admission        Admission
-	ApprovedPeers    map[string]string
-	MaxConnections   int
-	MessageTimeout   time.Duration
-	PeerStorePath    string
-	LANDiscovery     bool
-	LANPeerStorePath string
-	Rendezvous       bool
-	Debug            bool
-	Logger           *log.Logger
+	NetworkID   string
+	Application string
+	Identity    *Identity
+	Bind        string
+	Name        string
+	Bootstraps  []string
+	PeerPins    map[string]string
+	// ConnectProxyRoutes maps exact numeric TCP destinations to operator-owned
+	// HTTP CONNECT proxies. Selected destinations never fall back to direct dial.
+	ConnectProxyRoutes map[string]string
+	// DirectSourceIP optionally binds outbound direct TCP sockets to this address.
+	// Proxy sockets retain their system-selected source.
+	DirectSourceIP string
+	DiscoveryCIDRs []string
+	// ExplicitDiscoveryLimits disables implicit loopback and observed-host
+	// referral allowance. Explicit Connect and Join policies are independent.
+	ExplicitDiscoveryLimits bool
+	Admission               Admission
+	ApprovedPeers           map[string]string
+	MaxConnections          int
+	MessageTimeout          time.Duration
+	PeerStorePath           string
+	LANDiscovery            bool
+	LANPeerStorePath        string
+	Rendezvous              bool
+	Debug                   bool
+	Logger                  *log.Logger
 }
 
 // Message authenticates SigningKey, not application authority. ClaimedPeerID is
@@ -170,7 +179,11 @@ func New(cfg Config) (*Engine, error) {
 			return nil, err
 		}
 	}
-	n, err := p2p.NewNode(p2p.NodeConfig{IsSeed: cfg.Rendezvous, Debug: cfg.Debug, Logger: cfg.Logger, Identity: id, NetworkID: cfg.NetworkID, Restricted: cfg.Admission == Restricted, ApprovedPeers: cfg.ApprovedPeers, Name: cfg.Name, Network: netx.NewTCPNetwork(), BindAddr: cfg.Bind, Bootstraps: boots, Protocol: Protocol, PeerPins: pins, DiscoveryCIDRs: cfg.DiscoveryCIDRs, MaxConnections: cfg.MaxConnections, MessageTimeout: cfg.MessageTimeout, DisablePeerStore: cfg.PeerStorePath == "", PeerStorePath: cfg.PeerStorePath})
+	transport, err := netx.NewRoutedTCPNetwork(cfg.ConnectProxyRoutes, cfg.DirectSourceIP)
+	if err != nil {
+		return nil, err
+	}
+	n, err := p2p.NewNode(p2p.NodeConfig{IsSeed: cfg.Rendezvous, Debug: cfg.Debug, Logger: cfg.Logger, Identity: id, NetworkID: cfg.NetworkID, Restricted: cfg.Admission == Restricted, ApprovedPeers: cfg.ApprovedPeers, Name: cfg.Name, Network: transport, BindAddr: cfg.Bind, Bootstraps: boots, Protocol: Protocol, PeerPins: pins, DiscoveryCIDRs: cfg.DiscoveryCIDRs, ExplicitDiscoveryLimits: cfg.ExplicitDiscoveryLimits, MaxConnections: cfg.MaxConnections, MessageTimeout: cfg.MessageTimeout, DisablePeerStore: cfg.PeerStorePath == "", PeerStorePath: cfg.PeerStorePath})
 	if err != nil {
 		return nil, err
 	}

@@ -128,6 +128,15 @@ func (n *Node) establishPeer(rawConn netx.Conn, inbound bool, expected ...string
 		return nil, nil, errors.New("invalid advertised listen endpoint")
 	}
 	hello.Listen = net.JoinHostPort(remoteHost, port)
+	observedAddr := rawConn.RemoteAddr()
+	path := "tcp"
+	if netx.IsConnectTunnel(rawConn) {
+		// Keep the configured route address. A proxy's address is not an
+		// observation about the peer, and Hello cannot authorize a second port.
+		hello.Listen = string(rawConn.RemoteAddr())
+		observedAddr = ""
+		path = "http-connect"
+	}
 	if hello.NetworkID != n.cfg.NetworkID {
 		return nil, secure, fmt.Errorf("network mismatch")
 	}
@@ -168,7 +177,8 @@ func (n *Node) establishPeer(rawConn netx.Conn, inbound bool, expected ...string
 		id:           peerID,
 		name:         remoteName,
 		addr:         netx.Addr(hello.Listen),
-		observedAddr: rawConn.RemoteAddr(),
+		observedAddr: observedAddr,
+		path:         path,
 		conn:         secure,
 		writer:       enc,
 		reader:       dec,

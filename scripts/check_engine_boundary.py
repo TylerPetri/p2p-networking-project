@@ -2,7 +2,7 @@
 """Check the production dependency closure of the public engine and example."""
 import subprocess
 
-for package in ("./engine", "./examples/echo", "./examples/netcheck"):
+for package in ("./engine", "./examples/echo", "./examples/netcheck", "./examples/workspace"):
     deps = subprocess.check_output(["go", "list", "-deps", package], text=True).splitlines()
     forbidden = ("github.com/TylerPetri/p2p-networking-project/internal/app/", "github.com/TylerPetri/p2p-networking-project/internal/storage/",
                  "github.com/TylerPetri/p2p-networking-project/internal/park-node", "github.com/TylerPetri/p2p-networking-project/internal/proto",
@@ -15,8 +15,8 @@ for package in ("./engine", "./examples/echo", "./examples/netcheck"):
 # Stop traversal at the public boundary: its implementation necessarily contains
 # networking internals. Other application dependencies must never reach them.
 import json
-roots = ["github.com/TylerPetri/p2p-networking-project/internal/park-node", "github.com/TylerPetri/p2p-networking-project/cmd/park-node"]
-raw = subprocess.check_output(["go", "list", "-deps", "-json", "./cmd/park-node"], text=True)
+roots = ["github.com/TylerPetri/p2p-networking-project/internal/park-node", "github.com/TylerPetri/p2p-networking-project/cmd/park-node", "github.com/TylerPetri/p2p-networking-project/examples/workspace"]
+raw = subprocess.check_output(["go", "list", "-deps", "-json", "./cmd/park-node", "./examples/workspace"], text=True)
 decoder = json.JSONDecoder()
 packages = {}
 while raw.strip():
@@ -33,9 +33,9 @@ def visit(package):
         return
     seen.add(package)
     if package in forbidden:
-        raise SystemExit(f"Park bypasses the public engine boundary: {package}")
+        raise SystemExit(f"Application bypasses the public engine boundary: {package}")
     for dependency in packages.get(package, []):
         visit(dependency)
 for root in roots:
     visit(root)
-print("PASS Park/CLI/application dependencies reach networking only through engine")
+print("PASS Application dependencies reach networking only through engine")

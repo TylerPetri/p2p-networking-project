@@ -65,18 +65,20 @@ func (n *Node) ConnectDiscovered(addr netx.Addr, expected string) error {
 			allowed = true
 		}
 	}
-	host, _, _ := net.SplitHostPort(n.cfg.BindAddr)
-	if bind, err := netip.ParseAddr(host); err == nil && bind.IsLoopback() && ip.IsLoopback() {
-		allowed = true
-	}
-	n.mu.RLock()
-	for _, p := range n.peers {
-		remote, ok := numericEndpoint(p.observedAddr)
-		if ok && remote == ip {
+	if !allowed && !n.cfg.ExplicitDiscoveryLimits {
+		host, _, _ := net.SplitHostPort(n.cfg.BindAddr)
+		if bind, err := netip.ParseAddr(host); err == nil && bind.IsLoopback() && ip.IsLoopback() {
 			allowed = true
 		}
+		n.mu.RLock()
+		for _, p := range n.peers {
+			remote, ok := numericEndpoint(p.observedAddr)
+			if ok && remote == ip {
+				allowed = true
+			}
+		}
+		n.mu.RUnlock()
 	}
-	n.mu.RUnlock()
 	if !allowed {
 		return errors.New("discovery destination outside approved scope")
 	}
