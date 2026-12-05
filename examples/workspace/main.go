@@ -3,7 +3,6 @@ package main
 
 import (
 	"bufio"
-	"bytes"
 	"context"
 	"crypto/ed25519"
 	"encoding/hex"
@@ -84,31 +83,21 @@ func run(ctx context.Context, configPath, identityPath string, identityOnly bool
 	if err != nil {
 		return err
 	}
-	defer node.Close()
-	transfers, err := startTransfers(ctx, cfg, identity)
+	var transfers *transferService
+	defer func() { shutdownWorkspace(node, transfers) }()
+	transfers, err = startTransfers(ctx, cfg, identity)
 	if err != nil {
 		return err
 	}
-	if transfers != nil {
-		defer transfers.close()
-	}
-	store, err := engine.NewMemoryOperationStore(64)
+	opConfig, err := workspaceOperations(cfg, transfers)
 	if err != nil {
 		return err
 	}
-	ops, err := node.EnableOperations(engine.OperationConfig{MaxPending: 2, QueueDepth: 4, Store: store,
-		Handler: func(_ context.Context, op engine.Operation) ([]byte, error) {
-			if bytes.HasPrefix(op.Payload, []byte(transferPrefix)) {
-				return transfers.coordinate(op), nil
-			}
-			if cfg.Members[op.PeerID] != op.Key.SigningID || len(op.Payload) > 1024 {
-				return nil, errors.New("workspace operation denied")
-			}
-			return append([]byte("ack: "), op.Payload...), nil
-		}})
+	ops, err := node.EnableOperations(opConfig)
 	if err != nil {
 		return err
 	}
+
 	if err := node.Start(ctx); err != nil {
 		return err
 	}

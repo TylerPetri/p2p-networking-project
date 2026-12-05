@@ -31,7 +31,7 @@ func testTransfer(t *testing.T) (*transferService, engine.StreamPeer, engine.Ope
 	if err != nil {
 		t.Fatal(err)
 	}
-	service := &transferService{store: store, settings: settings{
+	service := &transferService{store: store, ctx: context.Background(), settings: settings{
 		TransferMembers: map[string]bool{peer.PeerID: true}, Members: map[string]string{peer.PeerID: peer.SigningID},
 	}, scope: engine.StreamConfig{Identity: receiver, NetworkID: strings.Repeat("a", 64), Application: application}}
 	t.Cleanup(func() { _ = service.store.lock.Close() })

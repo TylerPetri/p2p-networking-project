@@ -2,9 +2,29 @@
 
 ## Architecture and versioning
 
-The restricted reference consumer uses acknowledged operations for offers and resume requests. The canonical v1 descriptor contains a random 128-bit transfer ID, exact size, whole-file SHA-256, ordered SHA-256 hashes of 64 KiB chunks and absolute expiry. The JSON encoding of the descriptor is itself hashed. A sender persists the intent, including the peer pair, overlay, application and source path, before the first offer. Each coordination call uses the existing SDK operation correlation and bounded retries. Durable transfer idempotence is keyed by transfer ID and manifest, independently of the in-memory operation acknowledgments. The workspace reserves the `workspace-transfer-v1\n` payload prefix.
+The restricted reference consumer uses acknowledged operations for offers and resume requests. The canonical v1 descriptor contains a random 128-bit transfer ID, exact size, whole-file SHA-256, ordered SHA-256 hashes of 64 KiB chunks and absolute expiry. The JSON encoding of the descriptor is itself hashed. A sender persists the intent, including the peer pair, overlay, application and source path, before the first offer. Each coordination call uses the existing SDK operation correlation and bounded retries. Durable transfer idempotence is keyed by transfer ID and manifest, independently of the in-memory operation acknowledgments. The workspace reserves the `workspace-transfer-v1\n` payload prefix and the
+`wft1` operation-ID byte prefix for these calls. Transfer IDs and durable
+manifests have the same format. Use fresh operation IDs for later resume calls,
+including after upgrading from an earlier workspace build.
 
 The receiver commits a grant with a random 256-bit token, sender and receiver Noise/signing pairs, network, application, exact manifest digest and byte limit from the manifest. Repeat matching offers reuse the grant. Conflicting reuse of an ID fails. Each resume checks local transfer authorization and exact binding. The bulk listener checks authorization again against the authenticated peer and the durable grant, including expiration. The caller configures the receiver's numeric bulk endpoint locally. The remote peer and invitation cannot select a new endpoint. Transfer permissions are explicit local configuration independent of control membership. Reload approval changes by restarting the example.
+
+## Coordination acknowledgment retention
+
+The workspace holds separate process-local result stores for 128 transfer calls
+and 64 ordinary operations. Transfer grants and business denials both count.
+A retry using the same operation ID and payload receives the retained response.
+Conflicting payload reuse is refused. At the transfer limit, a new transfer
+coordination call is refused without an acknowledgment. The sender sees an
+uncertain outcome under the standard operation retry contract. Retained retries
+and new ordinary operations can still proceed. Restart clears the transient
+retention stores and leaves durable transfer records intact. Use a fresh resume
+call to check current policy and recover the same transfer ID. Bulk admission
+also checks authorization before accepting bytes.
+
+On shutdown the workspace cancels new and outstanding transfer work, joins the
+engine operation worker, the bulk listener and its handlers, and the outbound
+transfer job before releasing the directory lock.
 
 ## Stream decision
 

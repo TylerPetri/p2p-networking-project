@@ -80,12 +80,14 @@ func startTransfers(ctx context.Context, cfg settings, identity *engine.Identity
 	}
 	addr, err := net.ResolveTCPAddr("tcp", cfg.BulkBind)
 	if err != nil {
-		t.close()
+		t.cancel()
+		_ = store.lock.Close()
 		return nil, err
 	}
 	t.listener, err = net.ListenTCP("tcp", addr)
 	if err != nil {
-		t.close()
+		t.cancel()
+		_ = store.lock.Close()
 		return nil, err
 	}
 	t.serverDone = make(chan struct{})
@@ -96,8 +98,16 @@ func startTransfers(ctx context.Context, cfg settings, identity *engine.Identity
 	return t, nil
 }
 
-func (t *transferService) close() {
-	t.cancel()
+// shutdownWorkspace keeps the directory lock until both control and bulk
+// handlers, including the sender job, have stopped touching durable state.
+func shutdownWorkspace(node *engine.Engine, t *transferService) {
+	if t != nil {
+		t.cancel()
+	}
+	_ = node.Close()
+	if t == nil {
+		return
+	}
 	if t.serverDone != nil {
 		<-t.serverDone
 	}
@@ -157,6 +167,9 @@ func (t *transferService) grant(op engine.Operation, req transferRequest) (trans
 	s := t.store
 	s.mu.Lock()
 	defer s.mu.Unlock()
+	if err := t.ctx.Err(); err != nil {
+		return out, err
+	}
 	path := s.path(m.ID, ".incoming")
 	record, err := loadRecord[receiverRecord](path)
 	if errors.Is(err, os.ErrNotExist) && req.Kind == "offer" {
@@ -235,6 +248,9 @@ func (t *transferService) claim(req streamRequest, peer engine.StreamPeer) (rece
 	s := t.store
 	s.mu.Lock()
 	defer s.mu.Unlock()
+	if err := t.ctx.Err(); err != nil {
+		return receiverRecord{}, err
+	}
 	r, err := loadRecord[receiverRecord](s.path(req.ID, ".incoming"))
 	if err != nil || !t.bound(r, peer) || !hexSize(req.Token, 32) || req.Token != r.Token ||
 		req.ManifestDigest != r.ManifestDigest || r.Manifest.ID != req.ID || r.Manifest.validate(time.Now()) != nil {
@@ -313,6 +329,9 @@ func (t *transferService) receive(ctx context.Context, peer engine.StreamPeer, s
 func (t *transferService) startJob(ops *engine.Operations, req command) (string, error) {
 	t.mu.Lock()
 	defer t.mu.Unlock()
+	if err := t.ctx.Err(); err != nil {
+		return "", err
+	}
 	if t.job != nil {
 		select {
 		case <-t.job.done:
@@ -419,6 +438,7 @@ func requestGrant(ctx context.Context, ops *engine.Operations, peer engine.Strea
 	if err != nil {
 		return transferReply{}, err
 	}
+	copy(operationID[:], transferOperationIDPrefix)
 	data, err := json.Marshal(transferRequest{kind, m})
 	if err != nil {
 		return transferReply{}, err
