@@ -34,6 +34,7 @@ jobs:
       - run: python3 scripts/demo.py
       - run: python3 scripts/check_netcheck.py
       - run: python3 scripts/check_workspace_connectivity.py
+      - run: python3 scripts/check_workspace_transfer.py
       - name: Scan reachable Git history for secrets
         run: |
           go install github.com/zricethezav/gitleaks/v8@v8.24.3

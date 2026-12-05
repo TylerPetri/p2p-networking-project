@@ -3,6 +3,7 @@ package main
 
 import (
 	"bufio"
+	"bytes"
 	"context"
 	"crypto/ed25519"
 	"encoding/hex"
@@ -27,10 +28,13 @@ type settings struct {
 	DiscoveryCIDRs          []string
 	InvitationCIDRs         []string
 	ProxyRoutes             map[string]string
+	TransferDir, BulkBind   string
+	BulkPeers               map[string]string
+	TransferMembers         map[string]bool
 }
 
 type command struct {
-	Action, Peer, Text, Invite, Issuer, ID string
+	Action, Peer, Text, Invite, Issuer, ID, Path string
 }
 
 func main() {
@@ -81,12 +85,22 @@ func run(ctx context.Context, configPath, identityPath string, identityOnly bool
 		return err
 	}
 	defer node.Close()
+	transfers, err := startTransfers(ctx, cfg, identity)
+	if err != nil {
+		return err
+	}
+	if transfers != nil {
+		defer transfers.close()
+	}
 	store, err := engine.NewMemoryOperationStore(64)
 	if err != nil {
 		return err
 	}
 	ops, err := node.EnableOperations(engine.OperationConfig{MaxPending: 2, QueueDepth: 4, Store: store,
 		Handler: func(_ context.Context, op engine.Operation) ([]byte, error) {
+			if bytes.HasPrefix(op.Payload, []byte(transferPrefix)) {
+				return transfers.coordinate(op), nil
+			}
 			if cfg.Members[op.PeerID] != op.Key.SigningID || len(op.Payload) > 1024 {
 				return nil, errors.New("workspace operation denied")
 			}
@@ -98,7 +112,11 @@ func run(ctx context.Context, configPath, identityPath string, identityOnly bool
 	if err := node.Start(ctx); err != nil {
 		return err
 	}
-	if err := out.Encode(map[string]string{"event": "ready", "address": node.Address(), "peer": node.PeerID(), "signer": node.SigningID()}); err != nil {
+	ready := map[string]string{"event": "ready", "address": node.Address(), "peer": node.PeerID(), "signer": node.SigningID()}
+	if transfers != nil && transfers.listener != nil {
+		ready["bulk"] = transfers.listener.Addr().String()
+	}
+	if err := out.Encode(ready); err != nil {
 		return err
 	}
 	commands := make(chan command)
@@ -144,7 +162,7 @@ func run(ctx context.Context, configPath, identityPath string, identityOnly bool
 				return nil
 			}
 			commandCtx, cancel := context.WithTimeout(ctx, 8*time.Second)
-			result, err := execute(commandCtx, node, ops, identity, cfg, req)
+			result, err := execute(commandCtx, node, ops, identity, cfg, req, transfers)
 			cancel()
 			if err != nil {
 				result["error"] = err.Error()
@@ -160,9 +178,11 @@ func run(ctx context.Context, configPath, identityPath string, identityOnly bool
 	}
 }
 
-func execute(ctx context.Context, node *engine.Engine, ops *engine.Operations, identity *engine.Identity, cfg settings, req command) (map[string]any, error) {
+func execute(ctx context.Context, node *engine.Engine, ops *engine.Operations, identity *engine.Identity, cfg settings, req command, transfers *transferService) (map[string]any, error) {
 	out := make(map[string]any)
 	switch req.Action {
+	case "transfer-start", "transfer-resume", "transfer-status", "transfer-cancel", "transfer-received":
+		return transfers.command(ops, req)
 	case "status":
 		out["peers"], out["paths"], out["queues"] = node.Peers(), node.PeerPaths(), node.QueueStats()
 	case "invite":
