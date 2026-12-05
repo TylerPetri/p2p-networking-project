@@ -129,3 +129,18 @@ func (n *Node) SendGossip(id string, g proto.Gossip) error {
 	}
 	return n.SendToPeer(id, proto.Envelope{Type: proto.MsgGossip, FromID: n.ID(), Recipient: id, Payload: proto.MustMarshal(g)})
 }
+
+// SendPinnedGossip enqueues on the session matching the expected pair. Looking
+// up and checking a session together prevents a signer swap across reconnects.
+func (n *Node) SendPinnedGossip(id, signingID string, g proto.Gossip) error {
+	n.mu.RLock()
+	p := n.peers[id]
+	matches := p != nil && p.userID == signingID
+	n.mu.RUnlock()
+	if !matches {
+		return ErrPeerClosed
+	}
+	return n.enqueue(p, proto.Envelope{
+		Type: proto.MsgGossip, FromID: n.ID(), Recipient: id, Payload: proto.MustMarshal(g),
+	}, SendDisconnect)
+}

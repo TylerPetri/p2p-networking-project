@@ -71,6 +71,7 @@ type PeerSnapshot struct {
 }
 
 type Node struct {
+	queueStats        queueCounters
 	approved          map[string]string
 	lifeMu            sync.Mutex
 	sessions          sync.WaitGroup
@@ -234,7 +235,7 @@ func (n *Node) emit(e Event) {
 	select {
 	case n.events <- e:
 	default:
-		// drop to avoid deadlock; optionally log once
+		n.queueStats.eventDrops.Add(1)
 	}
 }
 

@@ -21,14 +21,14 @@ func (n *Node) addPeer(p *peer) bool {
 	return true
 }
 
-func (n *Node) removePeer(id string, expected ...*peer) {
+func (n *Node) removePeer(id string, expected ...*peer) bool {
 	var p *peer
 
 	n.mu.Lock()
 	p = n.peers[id]
 	if p == nil || (len(expected) > 0 && p != expected[0]) {
 		n.mu.Unlock()
-		return
+		return false
 	}
 	delete(n.peers, id)
 	if n.dht != nil {
@@ -53,6 +53,7 @@ func (n *Node) removePeer(id string, expected ...*peer) {
 		_ = p.conn.Close()
 		n.emit(Event{Type: EventPeerDisconnected, PeerID: p.id, PeerAddr: string(p.addr), PeerName: name})
 	})
+	return true
 }
 
 func (n *Node) snapshotPeersInfo() []proto.PeerInfo {

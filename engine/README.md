@@ -224,3 +224,26 @@ use verified round trips and explicit address scopes. Current evidence is local;
 no LAN/WAN, real firewall/partition or NAT success is claimed. Per-link gossip
 relays can observe plaintext payloads/metadata; the engine provides no current
 opaque relay circuit or automatic NAT traversal.
+
+## Optional acknowledged operations and queue diagnostics
+
+Call `EnableOperations` before `Start`. Configure bounds for pending calls and
+queued requests. A receiver provides an `OperationHandler` and an
+`OperationStore`. A sender allocates a `NewOperationID` once per logical
+operation and calls `Operations.Do` with both peer and signing IDs, the ID,
+payload and retry policy. A successful reply has been correlated to that
+attempt. Use `errors.Is(err, engine.ErrOperationUncertain)` to detect a missing
+confirmation after at least one local enqueue. Retrying the same operation
+requires the original ID and payload. Cancellation leaves any already-applied
+effects intact.
+
+Use `NewMemoryOperationStore` for bounded, process-local deduplication. Provide
+an application transaction-backed store for crash recovery of completed
+operations. The application owns authorization, response meanings, and retention.
+Its handler must honor cancellation and return a bounded response. Call
+`QueueStats()` to sample local queue occupancy, overflow, drops and connection
+slots. The original best-effort `Publish` and enqueue-only `Send` remain
+available to all consumers.
+
+See [reliability contracts](../docs/RELIABILITY_ARCHITECTURE.md) and the
+[transport ADR](../docs/ADR_TRANSPORT_AND_APPLICATIONS.md).
