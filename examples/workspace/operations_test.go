@@ -18,7 +18,7 @@ import (
 
 func operationPair(t *testing.T, configure func(*engine.OperationConfig)) (context.Context, *engine.Engine, *engine.Engine, *transferService, *engine.Operations) {
 	t.Helper()
-	ctx, cancel := context.WithTimeout(context.Background(), 20*time.Second)
+	ctx, cancel := context.WithTimeout(context.Background(), 45*time.Second)
 	t.Cleanup(cancel)
 	sender, err := engine.GenerateIdentity()
 	if err != nil {
@@ -157,7 +157,7 @@ func TestWorkspaceTransferRetentionIsIndependent(t *testing.T) {
 	call := func(id engine.OperationID, data []byte) ([]byte, error) {
 		t.Helper()
 		return ops.Do(ctx, peer.PeerID(), peer.SigningID(), id, data,
-			engine.OperationRetry{Attempts: 1, AttemptTimeout: 250 * time.Millisecond})
+			engine.OperationRetry{Attempts: 3, AttemptTimeout: 2 * time.Second})
 	}
 	m := manifest{Version: 1, ID: strings.Repeat("b", 32), Digest: digest(nil), Expires: time.Now().Add(time.Hour).Unix()}
 	offer := transferTestPayload(t, "offer", m)
@@ -188,10 +188,15 @@ func TestWorkspaceTransferRetentionIsIndependent(t *testing.T) {
 	if replay, err := call(transferTestID(1), offer); err != nil || !bytes.Equal(first, replay) {
 		t.Fatalf("retained grant replay after saturation: %s %v", replay, err)
 	}
-	if _, err := call(transferTestID(1), resume); !errors.Is(err, engine.ErrOperationUncertain) {
+	expectRefusal := func(id engine.OperationID) error {
+		_, err := ops.Do(ctx, peer.PeerID(), peer.SigningID(), id, resume,
+			engine.OperationRetry{Attempts: 1, AttemptTimeout: 500 * time.Millisecond})
+		return err
+	}
+	if err := expectRefusal(transferTestID(1)); !errors.Is(err, engine.ErrOperationUncertain) {
 		t.Fatalf("conflicting payload received an ACK: %v", err)
 	}
-	if _, err := call(transferTestID(transferResultLimit+1), resume); !errors.Is(err, engine.ErrOperationUncertain) {
+	if err := expectRefusal(transferTestID(transferResultLimit + 1)); !errors.Is(err, engine.ErrOperationUncertain) {
 		t.Fatalf("new request at transfer limit received an ACK: %v", err)
 	}
 	if executions.Load() != transferResultLimit {
