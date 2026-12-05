@@ -247,3 +247,17 @@ available to all consumers.
 
 See [reliability contracts](../docs/RELIABILITY_ARCHITECTURE.md) and the
 [transport ADR](../docs/ADR_TRANSPORT_AND_APPLICATIONS.md).
+
+## Connectivity and signed discovery links
+
+TCP remains the default. Configure exact numeric destinations using
+`ConnectProxyRoutes` with an operator-owned HTTP CONNECT proxy. The same Noise
+and admission checks apply over the tunnel. `PeerPaths()` exposes local route
+information. Set `DirectSourceIP` to align outbound direct sockets with a
+specific listening interface on multihomed hosts. Set `ExplicitDiscoveryLimits` for CIDR-only automatic referrals.
+
+`SignInvitation` wraps a finite-lifetime v1 invitation in an application-scoped
+issuer signature. `VerifySignedInvitation` checks it offline, and `JoinSigned`
+then applies normal destination scope and bootstrap verification. Supply the
+trusted Ed25519 issuer independently. The link grants no membership. See the
+[ADR](../docs/ADR_V04_CONNECTIVITY.md) and [workspace example](../examples/workspace/README.md).

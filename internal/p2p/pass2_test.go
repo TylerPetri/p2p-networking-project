@@ -251,3 +251,21 @@ func TestUnpinnedExplicitDialCoalescesWithPinnedDiscovery(t *testing.T) {
 	}
 	delete(n.dialing, addr)
 }
+
+func TestExplicitDiscoveryLimitsDisablesImplicitLoopback(t *testing.T) {
+	remote := newTestNode(t, "remote")
+	guarded := newTestNode(t, "guarded", func(cfg *NodeConfig) {
+		cfg.ExplicitDiscoveryLimits = true
+	})
+	if err := guarded.ConnectDiscovered(remote.ListenAddr(), remote.ID()); err == nil {
+		t.Fatal("implicit loopback referral accepted")
+	}
+	allowed := newTestNode(t, "allowed", func(cfg *NodeConfig) {
+		cfg.ExplicitDiscoveryLimits = true
+		cfg.DiscoveryCIDRs = []string{"127.0.0.1/32"}
+	})
+	if err := allowed.ConnectDiscovered(remote.ListenAddr(), remote.ID()); err != nil {
+		t.Fatal(err)
+	}
+	waitPeers(t, allowed, 1, time.Second)
+}

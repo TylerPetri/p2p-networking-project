@@ -29,15 +29,16 @@ type NodeConfig struct {
 	PeerPins map[netx.Addr]string
 	// Automatic discovery never resolves DNS; additional numeric destinations
 	// require operator-approved CIDRs. Same-host referrals remain allowed.
-	DiscoveryCIDRs []string
-	Name           string           // user-facing name
-	Network        netx.Network     // transport implementation
-	BindAddr       string           // e.g. ":0" to choose random port
-	Bootstraps     []netx.Addr      // known peers to try on startup
-	Protocol       string           // protocol version string
-	Logger         telemetry.Logger // system logger
-	Debug          bool             // flag for showing hidden logs to debug
-	IsSeed         bool             // if true, this node will keep NAT registry & relay
+	DiscoveryCIDRs          []string
+	ExplicitDiscoveryLimits bool
+	Name                    string           // user-facing name
+	Network                 netx.Network     // transport implementation
+	BindAddr                string           // e.g. ":0" to choose random port
+	Bootstraps              []netx.Addr      // known peers to try on startup
+	Protocol                string           // protocol version string
+	Logger                  telemetry.Logger // system logger
+	Debug                   bool             // flag for showing hidden logs to debug
+	IsSeed                  bool             // if true, this node will keep NAT registry & relay
 }
 
 type peer struct {
@@ -47,6 +48,7 @@ type peer struct {
 	id           string
 	addr         netx.Addr
 	observedAddr netx.Addr
+	path         string
 	conn         io.ReadWriteCloser // stream type for Noise secure encrypted
 	writer       *json.Encoder
 	reader       *envelopeDecoder
@@ -68,6 +70,7 @@ type PeerSnapshot struct {
 	Name      string // p.name from Identify
 	UserID    string // hex(ed25519 pub) if known
 	Addr      string // listen address string
+	Path      string // local stream path
 }
 
 type Node struct {

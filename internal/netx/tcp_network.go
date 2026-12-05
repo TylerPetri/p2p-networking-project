@@ -8,8 +8,10 @@ import (
 )
 
 type tcpNetwork struct {
-	mu       sync.Mutex
-	listener net.Listener
+	mu           sync.Mutex
+	listener     net.Listener
+	proxyRoutes  map[Addr]Addr
+	directSource *net.TCPAddr
 }
 
 func NewTCPNetwork() Network {
@@ -43,12 +45,18 @@ func (t *tcpNetwork) Accept() (Conn, error) {
 	return &tcpConn{Conn: c}, nil
 }
 
-func (t *tcpNetwork) Dial(addr Addr) (Conn, error) {
-	return t.DialContext(context.Background(), addr)
-}
-
 func (t *tcpNetwork) DialContext(ctx context.Context, addr Addr) (Conn, error) {
+	if len(t.proxyRoutes) > 0 {
+		if endpoint, err := numericAddress(string(addr)); err == nil {
+			if proxy := t.proxyRoutes[endpoint]; proxy != "" {
+				return dialConnectProxy(ctx, endpoint, proxy)
+			}
+		}
+	}
 	d := net.Dialer{Timeout: 5 * time.Second}
+	if t.directSource != nil {
+		d.LocalAddr = t.directSource
+	}
 	c, err := d.DialContext(ctx, "tcp", string(addr))
 	if err != nil {
 		return nil, err

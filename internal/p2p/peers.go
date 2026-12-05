@@ -149,6 +149,7 @@ func (n *Node) SnapshotPeers() []PeerSnapshot {
 			NetworkID: p.id,
 			Name:      p.name,
 			UserID:    p.userID,
+			Path:      p.path,
 		}
 		if p.addr != "" {
 			ps.Addr = string(p.addr)
