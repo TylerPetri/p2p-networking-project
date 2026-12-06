@@ -261,3 +261,12 @@ issuer signature. `VerifySignedInvitation` checks it offline, and `JoinSigned`
 then applies normal destination scope and bootstrap verification. Supply the
 trusted Ed25519 issuer independently. The link grants no membership. See the
 [ADR](../docs/ADR_V04_CONNECTIVITY.md) and [workspace example](../examples/workspace/README.md).
+
+### Windows SDK support
+
+On Windows amd64, the public Go SDK supports direct authenticated TCP and
+standalone Noise/TCP streams. If `Config.LANDiscovery` is enabled on Windows,
+the engine emits `EventDiscoveryError` with
+`UDP LAN discovery is not supported on this platform`. The engine stays running
+and can connect or join over explicit TCP endpoints. Windows qualification
+covers the SDK and excludes the workspace CLI's Unix-specific storage.

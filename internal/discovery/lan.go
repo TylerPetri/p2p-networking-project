@@ -8,9 +8,10 @@ import (
 	"net"
 	"syscall"
 	"time"
-
-	"golang.org/x/sys/unix"
 )
+
+// ErrLANUnsupported indicates that UDP LAN discovery is unavailable on this platform.
+var ErrLANUnsupported = errors.New("UDP LAN discovery is not supported on this platform")
 
 // LANConfig controls LAN discovery behavior.
 type LANConfig struct {
@@ -55,20 +56,10 @@ func StartLANResponderManaged(stop <-chan struct{}, cfg LANConfig, listenAddr, n
 	return done, err
 }
 func startLANResponder(stop <-chan struct{}, cfg LANConfig, listenAddr, name string, done chan struct{}) error {
-	lc := net.ListenConfig{
-		Control: func(network, address string, c syscall.RawConn) error {
-			var ctrlErr error
-			if network == "udp4" || network == "udp" {
-				ctrlErr = c.Control(func(fd uintptr) {
-					// Allow multiple sockets to bind the same addr:port.
-					_ = syscall.SetsockoptInt(int(fd), syscall.SOL_SOCKET, syscall.SO_REUSEADDR, 1)
-					// SO_REUSEPORT is not available everywhere, but it's fine if it fails.
-					_ = syscall.SetsockoptInt(int(fd), syscall.SOL_SOCKET, unix.SO_REUSEPORT, 1)
-				})
-			}
-			return ctrlErr
-		},
+	if !lanSupported {
+		return ErrLANUnsupported
 	}
+	lc := lanListenConfig()
 
 	conn, err := lc.ListenPacket(context.Background(), "udp4", fmt.Sprintf(":%d", cfg.Port))
 	if err != nil {
@@ -135,6 +126,9 @@ func startLANResponder(stop <-chan struct{}, cfg LANConfig, listenAddr, name str
 //
 // It does NOT connect itself; the caller can decide what to do with the list.
 func DiscoverLANPeers(cfg LANConfig, listenAddr, name string) ([]string, error) {
+	if !lanSupported {
+		return nil, ErrLANUnsupported
+	}
 	laddr := &net.UDPAddr{
 		IP:   net.IPv4zero,
 		Port: 0,
