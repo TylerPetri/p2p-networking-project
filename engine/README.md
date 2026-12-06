@@ -270,3 +270,16 @@ the engine emits `EventDiscoveryError` with
 `UDP LAN discovery is not supported on this platform`. The engine stays running
 and can connect or join over explicit TCP endpoints. Windows qualification
 covers the SDK and excludes the workspace CLI's Unix-specific storage.
+
+
+Windows identity files use a protected, non-inheriting DACL with one allow
+entry for the current process user SID. The file is owned by that SID. The
+SDK explicitly grants no access to Everyone, other users, Administrators,
+or Local System, except when an account is itself the running identity
+principal. Privileged backup, restore, or ownership changes remain subject
+to Windows privilege policy. Use a local filesystem with Windows ACL and
+hard-link support, such as NTFS, and keep parent directories under the
+caller's control. Existing files with another owner, inherited or additional
+access entries, reparse points, or corrupt contents are refused without
+replacement. Move older broadly accessible identity files into compliance
+under the owner account after reviewing whether the keys were exposed.

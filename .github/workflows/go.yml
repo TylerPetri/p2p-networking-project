@@ -96,7 +96,7 @@ jobs:
       - name: Build Windows SDK
         run: go build ./engine
       - name: Verify native Windows identity persistence and ACLs
-        run: go test -count=1 -v -run "^TestWindowsIdentity" ./engine
+        run: go test -count=1 -v -run "TestWindowsIdentity|TestPersistentIdentityAndValidation|TestIdentitySurvivesEngineRecreation" ./engine
       - name: Run native external SDK consumer
         if: github.event_name == 'pull_request'
         run: python scripts/check_external_consumer.py --sdk-only

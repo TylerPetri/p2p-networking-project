@@ -148,3 +148,19 @@ func TestWindowsIdentityRejectsReparsePoint(t *testing.T) {
 	}
 	t.Log("identity symlink rejected before reading")
 }
+
+func TestWindowsIdentityRejectsJunction(t *testing.T) {
+	dir := t.TempDir()
+	target := filepath.Join(dir, "target")
+	if err := os.Mkdir(target, 0700); err != nil {
+		t.Fatal(err)
+	}
+	path := filepath.Join(dir, "junction")
+	if out, err := exec.Command("cmd.exe", "/c", "mklink", "/J", path, target).CombinedOutput(); err != nil {
+		t.Fatalf("create junction fixture: %v: %s", err, out)
+	}
+	if _, err := LoadOrCreateIdentity(path); err == nil || !strings.Contains(err.Error(), "reparse points") {
+		t.Fatalf("expected identity junction rejection, got %v", err)
+	}
+	t.Log("identity junction rejected before reading")
+}

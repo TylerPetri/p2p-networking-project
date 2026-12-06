@@ -49,10 +49,11 @@ type diskIdentity struct {
 	NoisePrivate []byte `json:"noise_private"`
 }
 
-// LoadOrCreateIdentity atomically publishes a new 0600 file without overwriting
-// an existing identity. Corrupt, oversized, symlink and permissive files fail;
-// they are never silently regenerated. Hard-link publication requires a local
-// filesystem supporting links. Parent paths must be controlled by the caller.
+// LoadOrCreateIdentity atomically publishes a private file without overwriting
+// an existing identity. Unix creation uses mode 0600. Windows creation grants
+// access only to the current process user SID via a protected DACL. Corrupt,
+// oversized, symlink and permissive files fail without regeneration. Use a local
+// filesystem that supports hard links and control all parent directories.
 func LoadOrCreateIdentity(path string) (*Identity, error) {
 	if path == "" {
 		return nil, errors.New("engine: empty identity path")
@@ -75,7 +76,7 @@ func LoadOrCreateIdentity(path string) (*Identity, error) {
 	if err != nil {
 		return nil, err
 	}
-	f, err := os.CreateTemp(filepath.Dir(path), ".identity-*")
+	f, err := createIdentityTemp(filepath.Dir(path))
 	if err != nil {
 		return nil, err
 	}
@@ -97,14 +98,7 @@ func LoadOrCreateIdentity(path string) (*Identity, error) {
 	return loadIdentity(path)
 }
 func loadIdentity(path string) (*Identity, error) {
-	st, err := os.Lstat(path)
-	if err != nil {
-		return nil, err
-	}
-	if !st.Mode().IsRegular() || st.Mode().Perm()&0077 != 0 {
-		return nil, errors.New("engine: identity must be a private regular file (0600)")
-	}
-	f, err := os.Open(path)
+	f, err := openIdentityFile(path)
 	if err != nil {
 		return nil, err
 	}
