@@ -79,3 +79,25 @@ jobs:
         with:
           go-version: '1.24.1'
       - run: python3 scripts/check_external_consumer.py --version "$GITHUB_SHA"
+  sdk-windows:
+    runs-on: windows-latest
+    timeout-minutes: 10
+    env:
+      GOARCH: amd64
+      GOTOOLCHAIN: local
+      CGO_ENABLED: 0
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-go@v5
+        with:
+          go-version: '1.24.1'
+      - name: Build Windows SDK
+        run: go build ./engine
+      - name: Run native external SDK consumer
+        if: github.event_name == 'pull_request'
+        run: python scripts/check_external_consumer.py --sdk-only
+      - name: Run native canonical SDK consumer from a clean module cache
+        if: github.event_name == 'push' && github.repository == 'TylerPetri/p2p-networking-project'
+        run: python scripts/check_external_consumer.py --sdk-only --version "$env:GITHUB_SHA"
