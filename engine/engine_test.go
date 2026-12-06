@@ -7,6 +7,7 @@ import (
 	"net"
 	"os"
 	"path/filepath"
+	"runtime"
 	"sync"
 	"testing"
 	"time"
@@ -286,13 +287,15 @@ func TestPersistentIdentityAndValidation(t *testing.T) {
 	if string(k) == string(a.SigningPublicKey()) {
 		t.Fatal("public key alias")
 	}
-	if err := os.Chmod(path, 0644); err != nil {
-		t.Fatal(err)
+	if runtime.GOOS != "windows" {
+		if err := os.Chmod(path, 0644); err != nil {
+			t.Fatal(err)
+		}
+		if _, err := engine.LoadOrCreateIdentity(path); err == nil {
+			t.Fatal("permissive identity accepted")
+		}
+		_ = os.Chmod(path, 0600)
 	}
-	if _, err := engine.LoadOrCreateIdentity(path); err == nil {
-		t.Fatal("permissive identity accepted")
-	}
-	_ = os.Chmod(path, 0600)
 	_ = os.WriteFile(path, []byte("invalid"), 0600)
 	if _, err := engine.LoadOrCreateIdentity(path); err == nil {
 		t.Fatal("corrupt identity silently regenerated")
